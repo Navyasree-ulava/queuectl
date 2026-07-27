@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from queuectl.database import get_connection
 from queuectl.storage import claim_job
 from queuectl.executor import execute_job
+from queuectl.recovery import recover_stale_jobs
 
 def sig_handler(signum, frame):
     # This handler will only be effective on Unix-like systems for SIGTERM.
@@ -27,8 +28,16 @@ class WorkerProcess(multiprocessing.Process):
         self._register_worker(pid)
         print(f"Worker {pid} started.")
         
+        last_recovery = 0
+        
         try:
             while not self.stop_event.is_set():
+                # Periodically recover stale jobs (e.g. every 15 seconds)
+                current_time = time.time()
+                if current_time - last_recovery > 15:
+                    recover_stale_jobs()
+                    last_recovery = current_time
+                    
                 job = claim_job(pid)
                 if job:
                     execute_job(job)
