@@ -32,7 +32,8 @@ def init_db():
                 created_at TEXT,
                 updated_at TEXT,
                 worker_pid INTEGER,
-                locked_at TEXT
+                locked_at TEXT,
+                run_after TEXT
             )
         """)
         

@@ -73,11 +73,64 @@ def retry_dlq_job(job_id: str) -> bool:
         # Note: We reset attempts to 0 here to give it a fresh start, as per DECISIONS.md choice.
         cursor.execute("""
             UPDATE jobs 
-            SET state = 'pending', attempts = 0, updated_at = ? 
+            SET state = 'pending', attempts = 0, updated_at = ?, run_after = NULL 
             WHERE id = ? AND state = 'dead'
         """, (now, job_id))
         
         conn.commit()
         return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+def claim_job(worker_pid: int) -> Optional[Dict[str, Any]]:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        now = get_now()
+        
+        cursor.execute("BEGIN IMMEDIATE")
+        
+        # Find a pending job that is ready to run
+        cursor.execute("""
+            SELECT * FROM jobs 
+            WHERE state = 'pending' 
+              AND (run_after IS NULL OR run_after <= ?)
+            LIMIT 1
+        """, (now,))
+        row = cursor.fetchone()
+        
+        if not row:
+            conn.commit()
+            return None
+            
+        job_id = row['id']
+        cursor.execute("""
+            UPDATE jobs 
+            SET state = 'processing', worker_pid = ?, locked_at = ?, updated_at = ?
+            WHERE id = ?
+        """, (worker_pid, now, now, job_id))
+        
+        conn.commit()
+        
+        # Return updated job
+        cursor.execute("SELECT * FROM jobs WHERE id = ?", (job_id,))
+        return dict(cursor.fetchone())
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+def update_job(job_id: str, state: str, attempts: int, run_after: Optional[str] = None):
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        now = get_now()
+        cursor.execute("""
+            UPDATE jobs 
+            SET state = ?, attempts = ?, updated_at = ?, run_after = ?, worker_pid = NULL, locked_at = NULL
+            WHERE id = ?
+        """, (state, attempts, now, run_after, job_id))
+        conn.commit()
     finally:
         conn.close()

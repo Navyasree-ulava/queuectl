@@ -4,6 +4,7 @@ import sys
 from queuectl.database import init_db
 from queuectl.config import set_config
 import queuectl.storage as storage
+import queuectl.worker as worker
 
 def main():
     init_db()
@@ -88,12 +89,10 @@ def handle_enqueue(payload: str):
         sys.exit(1)
 
 def handle_worker_start(count: int):
-    print(f"Starting {count} workers (Not fully implemented yet)")
-    # TODO: call worker.py
+    worker.start_workers(count)
 
 def handle_worker_stop():
-    print("Stopping workers (Not fully implemented yet)")
-    # TODO: call worker.py
+    worker.stop_workers()
 
 def handle_status():
     status = storage.get_status()
